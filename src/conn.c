@@ -81,6 +81,7 @@ void tty_reinit() {
     long delay = 100000l; /* initial open retry delay, 100 msecs */
     while (tty_reopen()) {
         usleep(delay);
+        ModbusProcessEvents();
         if (sig_flag)
             sig_exec();                   /* check for signals */
         delay = MIN(delay * 2, 3000000l); /* retry delay exponential backoff, up to 3 secs */
@@ -324,6 +325,7 @@ void conn_loop(void) {
     while (TRUE) {
         /* check for the signals */
         if (sig_flag) sig_exec();
+        ModbusProcessEvents();
         /* update FD_SETs */
         FD_ZERO(&sdsetrd);
         max_sd = server_sd;
@@ -366,6 +368,10 @@ void conn_loop(void) {
                 t_out.tv_sec = 10ul; /* XXX default timeout value */
         }
 
+        if (t_out.tv_sec >= 1) {
+            t_out.tv_sec = 1;
+            t_out.tv_usec = 0;
+        }
         (void)gettimeofday(&ts, NULL); /* make timestamp */
 
 #ifdef DEBUG
@@ -376,13 +382,15 @@ void conn_loop(void) {
         logw(7, "conn_loop(): select() returns %d ", rc);
 #endif
         if (rc < 0) { /* some error caused while select() */
-            if (errno == EINTR)
-                continue; /* process signals */
-                          /* unrecoverable error in select(), exiting */
+            if (errno == EINTR) {
+                FD_ZERO(&sdsetrd);
+                FD_ZERO(&sdsetwr);
+            } else {
 #ifdef LOG
-            logw(0, "conn_loop(): error in select() (%s)", strerror(errno));
+                logw(0, "conn_loop(): error in select() (%s)", strerror(errno));
 #endif
-            /*      break; */
+                break;
+            }
         }
 
         /* calculating elapsed time */

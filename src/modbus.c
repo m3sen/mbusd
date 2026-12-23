@@ -797,10 +797,9 @@ eMBException ReadWriteMultipleHoldingRegister(uint8_t *pucFrame, uint16_t *usLen
 }
 #endif
 uint32_t HAL_GetTick(void) {
-    uint32_t       tval = 0;
-    struct timeval ts, tts, t_out;
-    (void)gettimeofday(&tts, NULL);
-    tval = 1000ul * (tts.tv_sec - ts.tv_sec) + (tts.tv_usec - ts.tv_usec) / 1000;
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
+    return (uint32_t)((uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000);
 }
 
 void GreenHandler(void) {
@@ -899,26 +898,29 @@ void LEDHandler(void) {
 }
 
 #include <sys/wait.h>
+static volatile sig_atomic_t child_pending = 0;
+static volatile sig_atomic_t timer_pending = 0;
+static pid_t melody_pid = -1;
+
 void childSignal(int sig) {
-    logw(2,"signal:%d\n", sig);
-    gstPrevCoils.bits.b22_BZ_ON = gstCoils.bits.b22_BZ_ON = false;
-    while (waitpid(-1, NULL, WNOHANG) > 0);
+    (void)sig;
+    child_pending = 1;
 }
 
 void MelodyHandler(void) {
-    // TBD
-    if ((gstPrevCoils.bits.b22_BZ_ON != gstCoils.bits.b22_BZ_ON) && gstCoils.bits.b22_BZ_ON) {
+    if (melody_pid < 0 && !gstPrevCoils.bits.b22_BZ_ON && gstCoils.bits.b22_BZ_ON) {
         gstPrevCoils.bits.b22_BZ_ON = gstCoils.bits.b22_BZ_ON;
-        logw(2, "M3SE %d --> %df/usr/bin/omxplayer", gstPrevCoils.bits.b22_BZ_ON, gstCoils.bits.b22_BZ_ON);
         pid_t pid;
         pid = fork();
         if (pid == 0) {
-            // logw(2, "/usr/bin/omxplayer", "/home/pi/work/song/HBD3.mp3 P:%d, c:%d", getpid(), getppid());
-            // char *args[] = {"omxplayer", "/home/pi/work/song/HBD3.mp3", NULL};
-            // int ret = execv("/usr/bin/omxplayer", args);
-
             char *args[] = {"mpg123", "/home/pi/work/song/HBD3.mp3", NULL};
-            int ret = execv("/usr/bin/mpg123", args);
+            execv("/usr/bin/mpg123", args);
+            _exit(127);
+        } else if (pid < 0) {
+            logw(0, "Unable to start melody: %s", strerror(errno));
+            gstPrevCoils.bits.b22_BZ_ON = gstCoils.bits.b22_BZ_ON = false;
+        } else {
+            melody_pid = pid;
         }
     }
 }
@@ -967,19 +969,41 @@ void JBBPowerHandler(void) {
 }
 
 void TimerHandler(int signum) {
-    static uint8_t ui8cnt = 0;
-#ifdef DEBUG
-    //logw(2, "TLM: 1sec Timer handler %d", signum);
-#endif
-    //////////////////////////////////////////////////////////
-    // Exectute
-    //////////////////////////////////////////////////////////
-    JBBPowerHandler();
-    LEDHandler();
-    MelodyHandler();
-    //////////////////////////////////////////////////////////
-    // Exectute
-    //////////////////////////////////////////////////////////
+    (void)signum;
+    timer_pending = 1;
+}
+
+void ModbusProcessEvents(void) {
+    sigset_t blocked, previous;
+    sig_atomic_t child, timer;
+
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGCHLD);
+    sigaddset(&blocked, SIGALRM);
+    if (sigprocmask(SIG_BLOCK, &blocked, &previous) != 0) return;
+    child = child_pending;
+    timer = timer_pending;
+    child_pending = timer_pending = 0;
+    sigprocmask(SIG_SETMASK, &previous, NULL);
+
+    if (child) {
+        pid_t pid;
+        int status;
+        do {
+            pid = waitpid(-1, &status, WNOHANG);
+            if (pid == melody_pid && pid > 0) {
+                melody_pid = -1;
+                gstPrevCoils.bits.b22_BZ_ON = gstCoils.bits.b22_BZ_ON = false;
+                if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+                    logw(0, "Melody player exited unsuccessfully (status %d)", status);
+            }
+        } while (pid > 0 || (pid < 0 && errno == EINTR));
+    }
+    if (timer) {
+        JBBPowerHandler();
+        LEDHandler();
+        MelodyHandler();
+    }
 }
 
 uint8_t gui8Response[MB_SER_PDU_SIZE_MAX];

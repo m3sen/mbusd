@@ -325,6 +325,8 @@ uint32_t     MimicModBus(uint8_t *buf, uint32_t ui32Length);
 eMBErrorCode HoldingCallBack(uint8_t *pucRegBuffer, uint16_t usAddress, uint16_t usNRegs, eMBRegisterMode eMode);
 eMBErrorCode CoilCallBack(uint8_t *pucRegBuffer, uint16_t usAddress, uint16_t usNCoils, eMBRegisterMode eMode);
 void TimerHandler(int signum);
+void ModbusProcessEvents(void);
+uint32_t HAL_GetTick(void);
 void RetriveStatus(void);
 //////////////////////////////////////////////////////////////////////////////////
 // Added by kmshim

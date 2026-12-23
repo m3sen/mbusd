@@ -9,7 +9,11 @@ include(GNUInstallDirs)
 include(FindUnixCommands)
 include(FindSystemd)
 
-#TODO  ISC_Posix,  prog_libtool
+# FFMpeg package
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(FFMPEG REQUIRED libavcodec libavformat libavutil libswscale)
+
+# TODO: ISC_Posix, prog_libtool
 # single-configuration generator setup
 SET(BASIC_C_FLAGS "-W -pedantic -fno-builtin-log -Wall")
 SET(CMAKE_C_FLAGS_RELEASE   "${BASIC_C_FLAGS} -O2")
@@ -18,9 +22,9 @@ SET(CMAKE_C_FLAGS_DEBUG     "${BASIC_C_FLAGS} -g")
 add_definitions(-DPACKAGE="${PROJECT_NAME}" -DVERSION="${PROJECT_VERSION}")
 
 # user options
-INCLUDE_DIRECTORIES(/opt/vc/include)
-LINK_DIRECTORIES(/opt/vc/lib)
-LINK_LIBRARIES(rt bcm_host) 
+INCLUDE_DIRECTORIES(/opt/vc/include ${FFMPEG_INCLUDE_DIRS})
+LINK_DIRECTORIES(/opt/vc/lib ${FFMPEG_LIBRARY_DIRS})
+LINK_LIBRARIES(rt bcm_host ${FFMPEG_LIBRARIES})
 option (TRXCTL "Support RS-232 to RS-485 converter data direction control" ON)
 if(TRXCTL)
     add_definitions(-DTRXCTL)
@@ -75,6 +79,7 @@ set(mbusd_SOURCES
         src/m3sen_bcm2838_gpio.c
         )
 add_executable(mbusd ${mbusd_SOURCES})
+
 install(TARGETS mbusd DESTINATION bin)
 
 # aggregate the man page template
@@ -105,10 +110,23 @@ add_custom_target(uninstall
 
 # integration tests target
 enable_testing()
+add_executable(signal_runtime_test EXCLUDE_FROM_ALL
+        tests/signal_runtime_test.c src/modbus.c src/sig.c src/crc16.c)
+target_include_directories(signal_runtime_test PRIVATE src)
+target_compile_options(signal_runtime_test PRIVATE -ffunction-sections -fdata-sections)
+set_target_properties(signal_runtime_test PROPERTIES
+        LINK_FLAGS "-Wl,--gc-sections -Wl,--wrap=fork -Wl,--wrap=execv")
+add_test(NAME signal_runtime COMMAND signal_runtime_test)
+set_tests_properties(signal_runtime PROPERTIES TIMEOUT 20)
 add_test(
 	NAME itests
 	COMMAND ${BASH} -c "cd ${CMAKE_CURRENT_SOURCE_DIR}/tests && ./run_itests.sh $<TARGET_FILE:mbusd>"
 )
+
+# FFMpeg link information
+message(STATUS "FFMpeg Include Directories: ${FFMPEG_INCLUDE_DIRS}")
+message(STATUS "FFMpeg Library Directories: ${FFMPEG_LIBRARY_DIRS}")
+message(STATUS "FFMpeg Libraries: ${FFMPEG_LIBRARIES}")
 
 ## Please find Packaging stuff following
 #@source http://xit0.org/2013/04/cmake-use-git-branch-and-commit-details-in-project/
