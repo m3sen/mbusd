@@ -50,7 +50,8 @@ pid_t __wrap_fork(void) {
 
 int __real_execv(const char *path, char *const argv[]);
 int __wrap_execv(const char *path, char *const argv[]) {
-    assert(strcmp(path, "/usr/bin/mpg123") == 0);
+    assert(strcmp(path, MBUSD_MELODY_PLAYER) == 0);
+    assert(strcmp(argv[0], MBUSD_MELODY_PLAYER) == 0);
     assert(strcmp(argv[1], "/home/pi/work/song/HBD3.mp3") == 0);
     if (fail_exec) {
         errno = ENOENT;

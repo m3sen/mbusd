@@ -34,6 +34,10 @@
 #ifndef _MODBUS_H
 #define _MODBUS_H
 
+#ifndef MBUSD_MELODY_PLAYER
+#define MBUSD_MELODY_PLAYER "/usr/bin/mpg123"
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

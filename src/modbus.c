@@ -913,8 +913,8 @@ void MelodyHandler(void) {
         pid_t pid;
         pid = fork();
         if (pid == 0) {
-            char *args[] = {"mpg123", "/home/pi/work/song/HBD3.mp3", NULL};
-            execv("/usr/bin/mpg123", args);
+            char *args[] = {MBUSD_MELODY_PLAYER, "/home/pi/work/song/HBD3.mp3", NULL};
+            execv(MBUSD_MELODY_PLAYER, args);
             _exit(127);
         } else if (pid < 0) {
             logw(0, "Unable to start melody: %s", strerror(errno));

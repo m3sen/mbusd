@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.2)
 
-project(mbusd VERSION 0.5.1)
+project(mbusd VERSION 0.5.1 LANGUAGES C)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake/extern_GPL)
 include(CheckFunctionExists)
@@ -8,10 +8,6 @@ include(CheckLibraryExists)
 include(GNUInstallDirs)
 include(FindUnixCommands)
 include(FindSystemd)
-
-# FFMpeg package
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED libavcodec libavformat libavutil libswscale)
 
 # TODO: ISC_Posix, prog_libtool
 # single-configuration generator setup
@@ -22,9 +18,11 @@ SET(CMAKE_C_FLAGS_DEBUG     "${BASIC_C_FLAGS} -g")
 add_definitions(-DPACKAGE="${PROJECT_NAME}" -DVERSION="${PROJECT_VERSION}")
 
 # user options
-INCLUDE_DIRECTORIES(/opt/vc/include ${FFMPEG_INCLUDE_DIRS})
-LINK_DIRECTORIES(/opt/vc/lib ${FFMPEG_LIBRARY_DIRS})
-LINK_LIBRARIES(rt bcm_host ${FFMPEG_LIBRARIES})
+INCLUDE_DIRECTORIES(/opt/vc/include)
+LINK_DIRECTORIES(/opt/vc/lib)
+LINK_LIBRARIES(rt bcm_host)
+set(MBUSD_MELODY_PLAYER "/usr/bin/mpg123" CACHE FILEPATH "Melody player executable")
+add_definitions(-DMBUSD_MELODY_PLAYER="${MBUSD_MELODY_PLAYER}")
 option (TRXCTL "Support RS-232 to RS-485 converter data direction control" ON)
 if(TRXCTL)
     add_definitions(-DTRXCTL)
@@ -122,11 +120,6 @@ add_test(
 	NAME itests
 	COMMAND ${BASH} -c "cd ${CMAKE_CURRENT_SOURCE_DIR}/tests && ./run_itests.sh $<TARGET_FILE:mbusd>"
 )
-
-# FFMpeg link information
-message(STATUS "FFMpeg Include Directories: ${FFMPEG_INCLUDE_DIRS}")
-message(STATUS "FFMpeg Library Directories: ${FFMPEG_LIBRARY_DIRS}")
-message(STATUS "FFMpeg Libraries: ${FFMPEG_LIBRARIES}")
 
 ## Please find Packaging stuff following
 #@source http://xit0.org/2013/04/cmake-use-git-branch-and-commit-details-in-project/
